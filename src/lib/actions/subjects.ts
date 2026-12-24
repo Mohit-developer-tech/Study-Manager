@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/server";
 import { moduleSchema, subjectSchema, topicSchema } from "@/lib/validations/schemas";
 import { slugify } from "@/lib/utils";
 import { addDaysToDateString } from "@/lib/algorithms/spaced-repetition";
@@ -11,8 +11,8 @@ import type { TopicStatus } from "@/lib/types/database";
 export async function createSubjectAction(raw: unknown): Promise<ActionResult<{ id: string; slug: string }>> {
   const parsed = subjectSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid subject." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const baseSlug = slugify(parsed.data.name);
   const { data: existing } = await supabase
@@ -53,8 +53,8 @@ export async function createSubjectAction(raw: unknown): Promise<ActionResult<{ 
 export async function updateSubjectAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = subjectSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid update." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { error } = await supabase
     .from("subjects")
@@ -69,8 +69,8 @@ export async function updateSubjectAction(id: string, raw: unknown): Promise<Act
 }
 
 export async function deleteSubjectAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("subjects").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/subjects");
@@ -82,8 +82,8 @@ export async function deleteSubjectAction(id: string): Promise<ActionResult> {
 export async function createModuleAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = moduleSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid module." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { count } = await supabase
     .from("modules")
@@ -104,8 +104,8 @@ export async function createModuleAction(raw: unknown): Promise<ActionResult<{ i
 }
 
 export async function updateModuleAction(id: string, title: string, description = ""): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   if (!title.trim()) return { ok: false, error: "Title is required." };
 
   const { error } = await supabase
@@ -120,8 +120,8 @@ export async function updateModuleAction(id: string, title: string, description 
 }
 
 export async function deleteModuleAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("modules").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/subjects");
@@ -130,7 +130,7 @@ export async function deleteModuleAction(id: string): Promise<ActionResult> {
 }
 
 async function scheduleInitialRevisionIfNeeded(
-  supabase: NonNullable<Awaited<ReturnType<typeof getAuthenticatedUser>>["supabase"]>,
+  supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>["supabase"]>,
   userId: string,
   topicId: string,
   subjectId: string,
@@ -164,8 +164,8 @@ async function scheduleInitialRevisionIfNeeded(
 export async function createTopicAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = topicSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid topic." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { count } = await supabase
     .from("topics")
@@ -209,8 +209,8 @@ export async function createTopicAction(raw: unknown): Promise<ActionResult<{ id
 export async function updateTopicAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = topicSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid topic." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data: existing } = await supabase
     .from("topics")
@@ -254,8 +254,8 @@ export async function updateTopicStatusAction(id: string, status: TopicStatus): 
 }
 
 export async function deleteTopicAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("topics").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/subjects");
@@ -266,8 +266,8 @@ export async function deleteTopicAction(id: string): Promise<ActionResult> {
 }
 
 export async function reorderTopicsAction(orderedIds: string[]): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const updates = orderedIds.map((id, index) =>
     supabase.from("topics").update({ sort_order: index + 1 }).eq("id", id).eq("user_id", user.id)

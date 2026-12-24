@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseConfig } from "./config";
+import { ADMIN_USER_ID, isAdminUser, READ_ONLY_ERROR } from "@/lib/security/admin";
 
 export async function createServerSupabaseClient() {
   const { url, key, configured } = getSupabaseConfig();
@@ -30,9 +31,28 @@ export async function createServerSupabaseClient() {
 
 export async function getAuthenticatedUser() {
   const supabase = await createServerSupabaseClient();
-  if (!supabase) return { supabase: null, user: null, configured: false };
+  if (!supabase) {
+    return { supabase: null, user: null, isAdmin: false, ownerId: ADMIN_USER_ID, configured: false };
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return { supabase, user, configured: true };
+  return {
+    supabase,
+    user,
+    isAdmin: isAdminUser(user),
+    ownerId: ADMIN_USER_ID,
+    configured: true,
+  };
+}
+
+export async function requireAdmin() {
+  const { supabase, user, isAdmin, configured } = await getAuthenticatedUser();
+  if (!configured || !supabase) {
+    return { supabase: null, user: null, isAdmin: false, error: "Supabase is not configured." };
+  }
+  if (!user || !isAdmin) {
+    return { supabase: null, user: null, isAdmin: false, error: READ_ONLY_ERROR };
+  }
+  return { supabase, user, isAdmin: true, error: null };
 }

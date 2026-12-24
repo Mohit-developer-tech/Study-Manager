@@ -2,13 +2,15 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { ExamsClient } from "@/components/exams/exams-client";
 
 export default async function ExamsPage() {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return null;
+  const { supabase, isAdmin, ownerId } = await getAuthenticatedUser();
+  if (!supabase) return null;
 
-  const [{ data: exams }, { data: mockTests }] = await Promise.all([
-    supabase.from("exams").select("*").eq("user_id", user.id).order("exam_date", { ascending: true, nullsFirst: false }),
-    supabase.from("mock_tests").select("*").eq("user_id", user.id).order("test_date", { ascending: false }),
+  const [{ data: exams }, mocksRes] = await Promise.all([
+    supabase.from("exams").select("*").eq("user_id", ownerId).order("exam_date", { ascending: true, nullsFirst: false }),
+    isAdmin
+      ? supabase.from("mock_tests").select("*").eq("user_id", ownerId).order("test_date", { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
 
-  return <ExamsClient exams={exams ?? []} mockTests={mockTests ?? []} />;
+  return <ExamsClient exams={exams ?? []} mockTests={mocksRes.data ?? []} canEdit={isAdmin} />;
 }

@@ -39,77 +39,100 @@ const ROADMAP_PASTEL: Record<string, string> = {
 };
 
 export default async function DashboardPage() {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return null;
+  const { supabase, user, isAdmin, ownerId } = await getAuthenticatedUser();
+  if (!supabase) return null;
 
   const today = toISODate();
   const weekStart = addDaysToDateString(today, -6);
 
   const [
-    { data: profile },
-    { data: settings },
+    profileRes,
+    settingsRes,
     { data: subjects },
     { data: topics },
-    { data: allTasks },
-    { data: sessions },
-    { data: schedules },
+    allTasksRes,
+    sessionsRes,
+    schedulesRes,
     { data: exams },
     { data: pinnedResources },
-    { data: revisions },
-    { data: quickNotes },
+    revisionsRes,
+    quickNotesRes,
   ] = await Promise.all([
-    supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
-    supabase.from("user_settings").select("*").eq("user_id", user.id).maybeSingle(),
+    isAdmin && user
+      ? supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    isAdmin && user
+      ? supabase.from("user_settings").select("*").eq("user_id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
     supabase
       .from("subjects")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", ownerId)
       .eq("is_archived", false)
       .order("sort_order", { ascending: true }),
-    supabase.from("topics").select("*").eq("user_id", user.id).order("sort_order", { ascending: true }),
-    supabase.from("tasks").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-    supabase.from("study_sessions").select("*").eq("user_id", user.id).eq("completed", true),
-    supabase
-      .from("study_schedules")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("scheduled_date", today)
-      .order("start_time", { ascending: true }),
+    supabase.from("topics").select("*").eq("user_id", ownerId).order("sort_order", { ascending: true }),
+    isAdmin && user
+      ? supabase.from("tasks").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    isAdmin && user
+      ? supabase.from("study_sessions").select("*").eq("user_id", user.id).eq("completed", true)
+      : Promise.resolve({ data: [] }),
+    isAdmin && user
+      ? supabase
+          .from("study_schedules")
+          .select("*")
+          .eq("user_id", user.id)
+          .eq("scheduled_date", today)
+          .order("start_time", { ascending: true })
+      : Promise.resolve({ data: [] }),
     supabase
       .from("exams")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", ownerId)
       .eq("is_active", true)
       .order("exam_date", { ascending: true }),
     supabase
       .from("resources")
       .select("id, title, resource_type, url, storage_path, is_favorite, subject_id")
-      .eq("user_id", user.id)
+      .eq("user_id", ownerId)
       .order("is_favorite", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(6),
-    supabase
-      .from("revision_items")
-      .select("id, topic_id, subject_id, next_review_date, interval_days")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .lte("next_review_date", addDaysToDateString(today, 3))
-      .order("next_review_date", { ascending: true })
-      .limit(5),
-    supabase
-      .from("notes")
-      .select("id, title, content_text, updated_at")
-      .eq("user_id", user.id)
-      .eq("is_quick_note", true)
-      .order("updated_at", { ascending: false })
-      .limit(3),
+    isAdmin && user
+      ? supabase
+          .from("revision_items")
+          .select("id, topic_id, subject_id, next_review_date, interval_days")
+          .eq("user_id", user.id)
+          .eq("is_active", true)
+          .lte("next_review_date", addDaysToDateString(today, 3))
+          .order("next_review_date", { ascending: true })
+          .limit(5)
+      : Promise.resolve({ data: [] }),
+    isAdmin && user
+      ? supabase
+          .from("notes")
+          .select("id, title, content_text, updated_at")
+          .eq("user_id", user.id)
+          .eq("is_quick_note", true)
+          .order("updated_at", { ascending: false })
+          .limit(3)
+      : Promise.resolve({ data: [] }),
   ]);
 
-  const userName =
-    profile?.full_name ||
-    (user.user_metadata?.full_name as string | undefined) ||
-    user.email?.split("@")[0] ||
-    "Student";
+  const profile = profileRes.data;
+  const settings = settingsRes.data;
+  const allTasks = allTasksRes.data;
+  const sessions = sessionsRes.data;
+  const schedules = schedulesRes.data;
+  const revisions = revisionsRes.data;
+  const quickNotes = quickNotesRes.data;
+
+  const userName = isAdmin && user
+    ? profile?.full_name ||
+      (user.user_metadata?.full_name as string | undefined) ||
+      user.email?.split("@")[0] ||
+      "Admin"
+    : "Explorer";
 
   const firstName = userName.split(" ")[0];
   const sessionList = sessions ?? [];
@@ -175,16 +198,22 @@ export default async function DashboardPage() {
             Welcome back, {firstName}
           </h1>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          asChild
-          className="h-10 border-accent/40 bg-accent/10 text-accent hover:bg-hover hover:text-ink"
-        >
-          <Link href="/tasks?add=1">
-            <Plus className="h-4 w-4" /> Add task
-          </Link>
-        </Button>
+        {isAdmin ? (
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="h-10 border-accent/40 bg-accent/10 text-accent hover:bg-hover hover:text-ink"
+          >
+            <Link href="/tasks?add=1">
+              <Plus className="h-4 w-4" /> Add task
+            </Link>
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" asChild className="h-10 border-line text-muted-foreground">
+            <Link href="/resources">Browse Resources</Link>
+          </Button>
+        )}
       </div>
 
       {/* Hero "Up next" Banner with Cosmic Orbit Illustration */}
@@ -457,26 +486,40 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Quick Note */}
+        {/* Quick Note (Admin only) */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="font-display text-base">Quick note</CardTitle>
-            <CardDescription>Saved directly to My Notes.</CardDescription>
+            <CardTitle className="font-display text-base">
+              {isAdmin ? "Quick note" : "Read-only access"}
+            </CardTitle>
+            <CardDescription>
+              {isAdmin
+                ? "Saved directly to My Notes."
+                : "You can browse all roadmaps, PDF notes, and YouTube lectures. Only the admin can edit or upload."}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <QuickNoteWidget />
-            {(quickNotes ?? []).length > 0 && (
-              <div className="pt-2 border-t border-line space-y-1.5">
-                {(quickNotes ?? []).map((n) => (
-                  <Link
-                    key={n.id}
-                    href={`/notes/${n.id}`}
-                    className="block text-[11px] text-muted-foreground hover:text-ink truncate"
-                  >
-                    • {n.title}
-                  </Link>
-                ))}
-              </div>
+            {isAdmin ? (
+              <>
+                <QuickNoteWidget />
+                {(quickNotes ?? []).length > 0 && (
+                  <div className="pt-2 border-t border-line space-y-1.5">
+                    {(quickNotes ?? []).map((n) => (
+                      <Link
+                        key={n.id}
+                        href={`/notes/${n.id}`}
+                        className="block text-[11px] text-muted-foreground hover:text-ink truncate"
+                      >
+                        • {n.title}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <Button variant="outline" size="sm" className="w-full" asChild>
+                <Link href="/login">Admin Sign In</Link>
+              </Button>
             )}
           </CardContent>
         </Card>

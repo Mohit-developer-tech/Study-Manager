@@ -128,8 +128,8 @@ export default async function HomePage() {
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Button size="lg" asChild className="h-11 bg-[#a98bff] text-[#171025] font-bold hover:bg-[#bea9ff]">
-                  <Link href={configured ? "/signup" : "/setup"}>
-                    {configured ? "Open Your Workspace" : "Configure Supabase"}
+                  <Link href={configured ? "/dashboard" : "/setup"}>
+                    {configured ? "Explore StudyOS Resources" : "Configure Supabase"}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </Button>
@@ -139,7 +139,7 @@ export default async function HomePage() {
                   asChild
                   className="h-11 border-[#9276bd] bg-[#261a39] text-[#f8f3ff] hover:bg-[#382650] hover:text-white"
                 >
-                  <Link href="/login">Sign In</Link>
+                  <Link href="/login">Admin Sign In</Link>
                 </Button>
               </div>
             </div>

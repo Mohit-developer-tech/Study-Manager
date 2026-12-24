@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/server";
 import {
   flashcardDeckSchema,
   flashcardSchema,
@@ -16,8 +16,8 @@ import type { RevisionRating } from "@/lib/types/database";
 export async function createNoteAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = noteSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid note." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("notes")
@@ -41,8 +41,8 @@ export async function createNoteAction(raw: unknown): Promise<ActionResult<{ id:
 export async function updateNoteAction(id: string, raw: unknown): Promise<ActionResult<{ updatedAt: string }>> {
   const parsed = noteSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid note." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("notes")
@@ -60,8 +60,8 @@ export async function updateNoteAction(id: string, raw: unknown): Promise<Action
 }
 
 export async function deleteNoteAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("notes").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/notes");
@@ -76,8 +76,8 @@ export async function reviewRevisionItemAction(
   rating: RevisionRating,
   notes = ""
 ): Promise<ActionResult<{ nextReviewDate: string; intervalDays: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const [{ data: item }, { data: settings }] = await Promise.all([
     supabase
@@ -157,8 +157,8 @@ export async function reviewRevisionItemAction(
 }
 
 export async function rescheduleRevisionAction(id: string, newDate: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("revision_items")
     .update({ next_review_date: newDate })
@@ -171,8 +171,8 @@ export async function rescheduleRevisionAction(id: string, newDate: string): Pro
 }
 
 export async function toggleRevisionActiveAction(id: string, isActive: boolean): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("revision_items")
     .update({ is_active: isActive })
@@ -188,8 +188,8 @@ export async function toggleRevisionActiveAction(id: string, isActive: boolean):
 export async function createDeckAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = flashcardDeckSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid deck." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("flashcard_decks")
@@ -207,8 +207,8 @@ export async function createDeckAction(raw: unknown): Promise<ActionResult<{ id:
 }
 
 export async function deleteDeckAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("flashcard_decks").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/flashcards");
@@ -218,8 +218,8 @@ export async function deleteDeckAction(id: string): Promise<ActionResult> {
 export async function createFlashcardAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = flashcardSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid flashcard." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("flashcards")
@@ -236,8 +236,8 @@ export async function bulkCreateFlashcardsAction(
   deckId: string,
   cards: { front: string; back: string; hint?: string }[]
 ): Promise<ActionResult<{ created: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const rows = cards
     .filter((c) => c.front.trim() && c.back.trim())
@@ -260,8 +260,8 @@ export async function bulkCreateFlashcardsAction(
 }
 
 export async function deleteFlashcardAction(id: string, deckId: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("flashcards").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath(`/flashcards/${deckId}`);
@@ -274,8 +274,8 @@ export async function reviewFlashcardAction(
   deckId: string,
   rating: RevisionRating
 ): Promise<ActionResult<{ nextReviewDate: string }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data: card } = await supabase
     .from("flashcards")

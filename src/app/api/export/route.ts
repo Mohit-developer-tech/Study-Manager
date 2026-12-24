@@ -3,9 +3,9 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { csvEscape } from "@/lib/utils";
 
 export async function GET(request: Request) {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { supabase, user, isAdmin } = await getAuthenticatedUser();
+  if (!supabase || !user || !isAdmin) {
+    return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
   }
 
   const { searchParams } = new URL(request.url);

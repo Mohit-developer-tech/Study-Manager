@@ -52,23 +52,39 @@ export function BrandLogo({ collapsed }: { collapsed?: boolean }) {
 function SidebarNavContent({
   collapsed,
   onNavigate,
+  isAdmin = false,
 }: {
   collapsed: boolean;
   onNavigate?: () => void;
+  isAdmin?: boolean;
 }) {
   const pathname = usePathname();
+  const PUBLIC_ROUTES = new Set([
+    "/dashboard",
+    "/subjects",
+    "/roadmaps",
+    "/resources",
+    "/notes",
+    "/dsa",
+    "/exams",
+  ]);
 
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1" aria-label="Primary navigation">
-      {NAV_GROUPS.filter((g) => g.label !== "System").map((group) => (
-        <div key={group.label} className="mb-3.5">
-          {!collapsed && (
-            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.105em] text-muted-foreground/80 uppercase">
-              {group.label}
-            </p>
-          )}
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
+      {NAV_GROUPS.filter((g) => g.label !== "System").map((group) => {
+        const visibleItems = isAdmin
+          ? group.items
+          : group.items.filter((i) => PUBLIC_ROUTES.has(i.href));
+        if (visibleItems.length === 0) return null;
+        return (
+          <div key={group.label} className="mb-3.5">
+            {!collapsed && (
+              <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.105em] text-muted-foreground/80 uppercase">
+                {group.label}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {visibleItems.map((item) => {
               const Icon = item.icon;
               const isActive =
                 pathname === item.href ||
@@ -93,11 +109,13 @@ function SidebarNavContent({
                 </Link>
               );
             })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
-      {/* Insights / AI Assistant link */}
+      {/* Insights / AI Assistant link (Admin only) */}
+      {isAdmin && (
       <div className="mb-2">
         {!collapsed && (
           <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.105em] text-muted-foreground/80 uppercase">
@@ -130,6 +148,7 @@ function SidebarNavContent({
             );
           })}
       </div>
+      )}
     </nav>
   );
 }
@@ -137,9 +156,11 @@ function SidebarNavContent({
 export function DesktopSidebar({
   userName,
   userEmail,
+  isAdmin = false,
 }: {
   userName: string;
   userEmail: string;
+  isAdmin?: boolean;
 }) {
   const { sidebarCollapsed } = useUIStore();
   const pathname = usePathname();
@@ -166,27 +187,29 @@ export function DesktopSidebar({
         <BrandLogo collapsed={sidebarCollapsed} />
       </div>
 
-      <SidebarNavContent collapsed={sidebarCollapsed} />
+      <SidebarNavContent collapsed={sidebarCollapsed} isAdmin={isAdmin} />
 
       <div className="shrink-0 border-t border-line p-3 space-y-1">
-        <Link
-          href="/settings"
-          title="Settings"
-          className={cn(
-            "flex min-h-[38px] w-full items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
-            pathname.startsWith("/settings")
-              ? "bg-hover text-accent"
-              : "text-muted-foreground hover:bg-hover hover:text-ink",
-            sidebarCollapsed && "justify-center px-0"
-          )}
-        >
-          <Settings className="h-[17px] w-[17px] shrink-0" />
-          {!sidebarCollapsed && <span>Settings</span>}
-        </Link>
+        {isAdmin ? (
+          <Link
+            href="/settings"
+            title="Settings"
+            className={cn(
+              "flex min-h-[38px] w-full items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
+              pathname.startsWith("/settings")
+                ? "bg-hover text-accent"
+                : "text-muted-foreground hover:bg-hover hover:text-ink",
+              sidebarCollapsed && "justify-center px-0"
+            )}
+          >
+            <Settings className="h-[17px] w-[17px] shrink-0" />
+            {!sidebarCollapsed && <span>Settings</span>}
+          </Link>
+        ) : null}
 
         <Link
-          href="/profile"
-          title={`${userName} — ${userEmail}`}
+          href={isAdmin ? "/profile" : "/login"}
+          title={isAdmin ? `${userName} — ${userEmail}` : "Admin Sign In"}
           className={cn(
             "flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-1.5 text-left transition-colors hover:bg-hover",
             sidebarCollapsed && "justify-center px-0"
@@ -212,7 +235,7 @@ export function DesktopSidebar({
   );
 }
 
-export function MobileNavDrawer() {
+export function MobileNavDrawer({ isAdmin = false }: { isAdmin?: boolean }) {
   const { mobileNavOpen, setMobileNavOpen } = useUIStore();
 
   if (!mobileNavOpen) return null;
@@ -237,14 +260,14 @@ export function MobileNavDrawer() {
             <X className="h-4 w-4" />
           </Button>
         </div>
-        <SidebarNavContent collapsed={false} onNavigate={() => setMobileNavOpen(false)} />
+        <SidebarNavContent collapsed={false} isAdmin={isAdmin} onNavigate={() => setMobileNavOpen(false)} />
         <div className="border-t border-line p-3">
           <Link
-            href="/settings"
+            href={isAdmin ? "/settings" : "/login"}
             onClick={() => setMobileNavOpen(false)}
             className="flex min-h-[40px] items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-muted-foreground hover:bg-hover hover:text-ink"
           >
-            <Settings className="h-4 w-4" /> Settings
+            <Settings className="h-4 w-4" /> {isAdmin ? "Settings" : "Admin Sign In"}
           </Link>
         </div>
       </aside>

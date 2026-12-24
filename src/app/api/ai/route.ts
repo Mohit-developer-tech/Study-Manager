@@ -23,9 +23,9 @@ const aiRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { supabase, user, isAdmin } = await getAuthenticatedUser();
+  if (!supabase || !user || !isAdmin) {
+    return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
   }
 
   if (!isGeminiConfigured()) {

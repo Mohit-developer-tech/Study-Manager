@@ -7,9 +7,12 @@ import {
 } from "@/lib/security/guards";
 
 export async function POST(request: Request) {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { supabase, user, isAdmin } = await getAuthenticatedUser();
+  if (!supabase || !user || !isAdmin) {
+    return NextResponse.json(
+      { error: "Forbidden: only the admin can upload files." },
+      { status: 403 }
+    );
   }
 
   let formData: FormData;

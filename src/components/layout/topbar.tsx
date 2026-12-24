@@ -38,10 +38,14 @@ export function Topbar({
   userName,
   userEmail,
   notifications = [],
+  isAdmin = false,
+  isSignedIn = false,
 }: {
   userName: string;
   userEmail: string;
   notifications?: NotificationItem[];
+  isAdmin?: boolean;
+  isSignedIn?: boolean;
 }) {
   const pathname = usePathname();
   const { sidebarCollapsed, toggleSidebar, setCommandOpen } = useUIStore();
@@ -100,7 +104,8 @@ export function Topbar({
           </kbd>
         </button>
 
-        {/* Quick Add */}
+        {/* Quick Add (Admin only) / Read-Only Badge (Viewers) */}
+        {isAdmin ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="sm" className="h-10 gap-1.5 px-3 text-xs hidden sm:inline-flex">
@@ -139,6 +144,18 @@ export function Topbar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <span className="hidden md:inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              View Only
+            </span>
+            {!isSignedIn && (
+              <Button size="sm" variant="outline" asChild className="h-9 text-xs">
+                <Link href="/login">Admin Sign In</Link>
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* Theme Switcher */}
         <Button

@@ -91,10 +91,12 @@ export function RoadmapsClient({
   subjects,
   modules,
   initialTopics,
+  canEdit = true,
 }: {
   subjects: Subject[];
   modules: Module[];
   initialTopics: Topic[];
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [topics, setTopics] = useState<Topic[]>(initialTopics);
@@ -142,6 +144,10 @@ export function RoadmapsClient({
   }, [subjectTopics]);
 
   const handleCycleStatus = async (topic: Topic) => {
+    if (!canEdit) {
+      toast.info("Read-only mode: only the admin can update roadmap progress.");
+      return;
+    }
     const next = NEXT_STATUS[topic.status];
     setUpdatingId(topic.id);
     setTopics((prev) => prev.map((t) => (t.id === topic.id ? { ...t, status: next } : t)));

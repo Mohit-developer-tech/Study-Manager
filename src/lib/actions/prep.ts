@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/server";
 import {
   dsaProblemSchema,
   examSchema,
@@ -18,8 +18,8 @@ import type { DSAStatus, MistakeStatus } from "@/lib/types/database";
 export async function createDSAProblemAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = dsaProblemSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid problem." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const today = new Date().toISOString().slice(0, 10);
   const { data, error } = await supabase
@@ -45,8 +45,8 @@ export async function createDSAProblemAction(raw: unknown): Promise<ActionResult
 export async function updateDSAProblemAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = dsaProblemSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid problem." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const updates: Record<string, unknown> = { ...parsed.data };
   if (parsed.data.url !== undefined) updates.url = normalizeSafeUrl(parsed.data.url);
@@ -68,8 +68,8 @@ export async function updateDSAStatusAction(id: string, status: DSAStatus): Prom
 }
 
 export async function deleteDSAProblemAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("dsa_problems").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/dsa");
@@ -80,8 +80,8 @@ export async function deleteDSAProblemAction(id: string): Promise<ActionResult> 
 export async function bulkImportDSAProblemsAction(
   rows: Record<string, unknown>[]
 ): Promise<ActionResult<{ imported: number; skipped: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const valid: Record<string, unknown>[] = [];
   let skipped = 0;
 
@@ -117,8 +117,8 @@ export async function bulkImportDSAProblemsAction(
 export async function createExamAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = examSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid exam." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("exams")
@@ -140,8 +140,8 @@ export async function createExamAction(raw: unknown): Promise<ActionResult<{ id:
 export async function updateExamAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = examSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid exam." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("exams").update(parsed.data).eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/exams");
@@ -151,8 +151,8 @@ export async function updateExamAction(id: string, raw: unknown): Promise<Action
 }
 
 export async function deleteExamAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("exams").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/exams");
@@ -170,8 +170,8 @@ export async function addExamSubjectAction(input: {
   pyq_total?: number;
   priority?: "low" | "medium" | "high" | "critical";
 }): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   if (!input.topic_name.trim()) return { ok: false, error: "Topic name is required." };
 
   const { error } = await supabase.from("exam_subjects").insert({
@@ -196,8 +196,8 @@ export async function updateExamSubjectAction(
   examId: string,
   updates: { completion_percent?: number; weightage_percent?: number; pyq_done?: number; pyq_total?: number }
 ): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("exam_subjects")
     .update(updates)
@@ -209,8 +209,8 @@ export async function updateExamSubjectAction(
 }
 
 export async function deleteExamSubjectAction(id: string, examId: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("exam_subjects").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath(`/exams/${examId}`);
@@ -233,8 +233,8 @@ export async function createMockTestAction(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = mockTestSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid mock test." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const accuracy = computeAccuracy(parsed.data.correct_count, parsed.data.incorrect_count);
 
@@ -276,8 +276,8 @@ export async function createMockTestAction(
 }
 
 export async function deleteMockTestAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("mock_tests").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/mock-tests");
@@ -289,8 +289,8 @@ export async function deleteMockTestAction(id: string): Promise<ActionResult> {
 export async function createMistakeAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = mistakeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid mistake entry." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("mistakes")
@@ -311,8 +311,8 @@ export async function createMistakeAction(raw: unknown): Promise<ActionResult<{ 
 }
 
 export async function updateMistakeStatusAction(id: string, status: MistakeStatus): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("mistakes").update({ status }).eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/mock-tests");
@@ -321,8 +321,8 @@ export async function updateMistakeStatusAction(id: string, status: MistakeStatu
 }
 
 export async function deleteMistakeAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("mistakes").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/mock-tests");

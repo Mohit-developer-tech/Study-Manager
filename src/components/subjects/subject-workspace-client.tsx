@@ -189,6 +189,7 @@ export function SubjectWorkspaceClient({
   tasks,
   revisions,
   totalStudyMinutes,
+  canEdit = true,
 }: {
   subject: Subject;
   modules: Module[];
@@ -198,6 +199,7 @@ export function SubjectWorkspaceClient({
   tasks: Task[];
   revisions: RevisionItem[];
   totalStudyMinutes: number;
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [topics, setTopics] = useState<Topic[]>(initialTopics);
@@ -391,17 +393,25 @@ export function SubjectWorkspaceClient({
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" size="sm" onClick={() => setModuleModalOpen(true)}>
-            <Plus className="h-3.5 w-3.5" /> Module
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => openAddTopic()}>
-            <Plus className="h-3.5 w-3.5" /> Topic
-          </Button>
-          <Button size="sm" asChild>
-            <Link href={`/focus?subject=${subject.id}`}>
-              <Timer className="h-3.5 w-3.5" /> Focus
-            </Link>
-          </Button>
+          {canEdit ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setModuleModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> Module
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => openAddTopic()}>
+                <Plus className="h-3.5 w-3.5" /> Topic
+              </Button>
+              <Button size="sm" asChild>
+                <Link href={`/focus?subject=${subject.id}`}>
+                  <Timer className="h-3.5 w-3.5" /> Focus
+                </Link>
+              </Button>
+            </>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              Read-only view
+            </span>
+          )}
         </div>
       </div>
 

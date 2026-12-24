@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { ADMIN_USER_ID } from "@/lib/security/admin";
 
+/**
+ * Generates a short-lived signed URL for viewing catalog PDFs.
+ * Read-only access is permitted for admin-published study PDFs.
+ */
 export async function POST(request: Request) {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { supabase } = await getAuthenticatedUser();
+  if (!supabase) {
+    return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   }
 
   let body: { resourceId?: string };
@@ -18,15 +23,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "resourceId is required" }, { status: 400 });
   }
 
-  // Verify ownership strictly before generating a short-lived signed URL
   const { data: resource } = await supabase
     .from("resources")
     .select("storage_path, user_id")
     .eq("id", body.resourceId)
-    .eq("user_id", user.id)
+    .eq("user_id", ADMIN_USER_ID)
     .maybeSingle();
 
-  if (!resource || !resource.storage_path || !resource.storage_path.startsWith(`${user.id}/`)) {
+  if (!resource || !resource.storage_path || !resource.storage_path.startsWith(`${ADMIN_USER_ID}/`)) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
@@ -35,14 +39,11 @@ export async function POST(request: Request) {
     .createSignedUrl(resource.storage_path, 3600);
 
   if (error || !data?.signedUrl) {
-    return NextResponse.json({ error: error?.message ?? "Unable to generate signed URL" }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message ?? "Unable to generate signed URL" },
+      { status: 500 }
+    );
   }
-
-  await supabase
-    .from("resources")
-    .update({ last_accessed_at: new Date().toISOString() })
-    .eq("id", body.resourceId)
-    .eq("user_id", user.id);
 
   return NextResponse.json({ signedUrl: data.signedUrl, expiresIn: 3600 });
 }

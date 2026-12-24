@@ -14,12 +14,16 @@ export function AppShell({
   userEmail,
   subjects,
   notifications,
+  isAdmin = false,
+  isSignedIn = false,
 }: {
   children: React.ReactNode;
   userName: string;
   userEmail: string;
   subjects: { id: string; name: string; slug: string; color: string }[];
   notifications: NotificationItem[];
+  isAdmin?: boolean;
+  isSignedIn?: boolean;
 }) {
   const { sidebarCollapsed } = useUIStore();
 
@@ -31,15 +35,21 @@ export function AppShell({
       >
         Skip to content
       </a>
-      <DesktopSidebar userName={userName} userEmail={userEmail} />
-      <MobileNavDrawer />
+      <DesktopSidebar userName={userName} userEmail={userEmail} isAdmin={isAdmin} />
+      <MobileNavDrawer isAdmin={isAdmin} />
       <div
         className={cn(
           "flex min-h-screen flex-col transition-[margin] duration-200",
           sidebarCollapsed ? "lg:ml-[68px]" : "lg:ml-[232px]"
         )}
       >
-        <Topbar userName={userName} userEmail={userEmail} notifications={notifications} />
+        <Topbar
+          userName={userName}
+          userEmail={userEmail}
+          notifications={notifications}
+          isAdmin={isAdmin}
+          isSignedIn={isSignedIn}
+        />
         <main
           id="main"
           className="flex-1 w-full max-w-[1500px] mx-auto px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-7 lg:pb-8"

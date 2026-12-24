@@ -24,10 +24,12 @@ export function NotesListClient({
   notes,
   subjects,
   pdfNotes = [],
+  canEdit = true,
 }: {
   notes: Note[];
   subjects: Subject[];
   pdfNotes?: Resource[];
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -84,10 +86,16 @@ export function NotesListClient({
         title="My Notes"
         description="Rich-text Markdown notes and your uploaded course PDF notes in one place."
         actions={
-          <Button size="sm" onClick={handleNewNote} disabled={creating}>
-            {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-            New Note
-          </Button>
+          canEdit ? (
+            <Button size="sm" onClick={handleNewNote} disabled={creating}>
+              {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              New Note
+            </Button>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              Read-only PDF notes
+            </span>
+          )
         }
       />
 

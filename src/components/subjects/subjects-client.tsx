@@ -53,7 +53,13 @@ const ICONS = [
   "Layers",
 ];
 
-export function SubjectsClient({ subjects }: { subjects: SubjectSummary[] }) {
+export function SubjectsClient({
+  subjects,
+  canEdit = true,
+}: {
+  subjects: SubjectSummary[];
+  canEdit?: boolean;
+}) {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<SubjectSummary | null>(null);
@@ -133,9 +139,15 @@ export function SubjectsClient({ subjects }: { subjects: SubjectSummary[] }) {
         title="My Subjects"
         description="Manage your learning domains, priorities, weekly targets, and dedicated workspaces."
         actions={
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-3.5 w-3.5" /> New Subject
-          </Button>
+          canEdit ? (
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-3.5 w-3.5" /> New Subject
+            </Button>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              Read-only view
+            </span>
+          )
         }
       />
 
@@ -158,20 +170,22 @@ export function SubjectsClient({ subjects }: { subjects: SubjectSummary[] }) {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(sub)} aria-label={`Edit ${sub.name}`}>
-                    <Edit2 className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-rose-400 hover:text-rose-500"
-                    onClick={() => setDeleteTarget(sub)}
-                    aria-label={`Delete ${sub.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                {canEdit && (
+                  <div className="flex items-center gap-0.5 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(sub)} aria-label={`Edit ${sub.name}`}>
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-rose-400 hover:text-rose-500"
+                      onClick={() => setDeleteTarget(sub)}
+                      aria-label={`Delete ${sub.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {sub.description && (

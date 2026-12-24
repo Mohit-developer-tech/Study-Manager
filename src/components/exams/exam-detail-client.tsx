@@ -20,9 +20,11 @@ import type { Exam, ExamSubject } from "@/lib/types/database";
 export function ExamDetailClient({
   exam,
   syllabusRows,
+  canEdit = true,
 }: {
   exam: Exam;
   syllabusRows: ExamSubject[];
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [examDate, setExamDate] = useState(exam.exam_date ?? "");
@@ -97,9 +99,11 @@ export function ExamDetailClient({
             <Label>Exam Strategy Notes</Label>
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Key reminders, formula sheet priorities..." />
           </div>
-          <Button size="sm" onClick={saveMeta}>
-            <Save className="h-3.5 w-3.5" /> Save Changes
-          </Button>
+          {canEdit && (
+            <Button size="sm" onClick={saveMeta}>
+              <Save className="h-3.5 w-3.5" /> Save Changes
+            </Button>
+          )}
         </CardContent>
       </Card>
 

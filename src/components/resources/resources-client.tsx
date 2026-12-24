@@ -72,11 +72,13 @@ export function ResourcesClient({
   subjects,
   topics,
   collections,
+  canEdit = true,
 }: {
   initialResources: Resource[];
   subjects: Subject[];
   topics: Topic[];
   collections: ResourceCollection[];
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -371,6 +373,7 @@ export function ResourcesClient({
         title="Resource Library"
         description="Centralize websites, YouTube playlists, GitHub repos, books, PYQs, and private PDFs with duplicate detection."
         actions={
+          canEdit ? (
           <>
             <Button variant="outline" size="sm" asChild>
               <a href="/api/export?format=csv&scope=resources">
@@ -387,6 +390,11 @@ export function ResourcesClient({
               <Plus className="h-3.5 w-3.5" /> Add Resource
             </Button>
           </>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              Read-only library
+            </span>
+          )
         }
       />
 
@@ -580,12 +588,16 @@ export function ResourcesClient({
                           </a>
                         </Button>
                       )}
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)} aria-label="Edit">
-                        <Edit2 className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-400" onClick={() => setDeleteTarget(r)} aria-label="Delete">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      {canEdit && (
+                        <>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)} aria-label="Edit">
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-400" onClick={() => setDeleteTarget(r)} aria-label="Delete">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -648,12 +660,16 @@ export function ResourcesClient({
                       </a>
                     </Button>
                   )}
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)}>
-                    <Edit2 className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-400" onClick={() => setDeleteTarget(r)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  {canEdit && (
+                    <>
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)}>
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-rose-400" onClick={() => setDeleteTarget(r)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             );

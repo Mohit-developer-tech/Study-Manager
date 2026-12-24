@@ -2,39 +2,36 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./config";
 
-const PROTECTED_PREFIXES = [
-  "/dashboard",
-  "/subjects",
+/**
+ * Private/admin-only interactive routes.
+ * Public showcase routes (/dashboard, /subjects, /roadmaps, /resources, /notes, /dsa, /exams)
+ * remain readable by visitors in read-only mode.
+ */
+const ADMIN_ONLY_PREFIXES = [
+  "/settings",
+  "/profile",
+  "/ai",
   "/planner",
-  "/calendar",
-  "/resources",
-  "/notes",
   "/tasks",
   "/focus",
   "/pomodoro",
   "/revision",
   "/flashcards",
-  "/dsa",
-  "/exams",
   "/mock-tests",
-  "/roadmaps",
   "/analytics",
   "/achievements",
-  "/ai",
-  "/settings",
-  "/profile",
+  "/calendar",
 ];
 
 export async function updateSession(request: NextRequest) {
   const { url, key, configured } = getSupabaseConfig();
   const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some(
+  const requiresAuth = ADMIN_ONLY_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
-  // If Supabase is not configured yet, route protected pages to /setup honestly.
   if (!configured) {
-    if (isProtected) {
+    if (requiresAuth) {
       return NextResponse.redirect(new URL("/setup", request.url));
     }
     return NextResponse.next({ request });
@@ -61,7 +58,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && isProtected) {
+  if (!user && requiresAuth) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);

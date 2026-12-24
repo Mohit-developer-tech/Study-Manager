@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/server";
 import { resourceSchema } from "@/lib/validations/schemas";
 import { normalizeSafeUrl } from "@/lib/security/guards";
 import { syncUserAchievements, type ActionResult } from "./core";
@@ -13,8 +13,8 @@ export async function createResourceAction(
 ): Promise<ActionResult<{ id: string; duplicate?: boolean }>> {
   const parsed = resourceSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid resource." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const normalizedUrl = normalizeSafeUrl(parsed.data.url);
 
@@ -58,8 +58,8 @@ export async function createResourceAction(
 export async function updateResourceAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = resourceSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid update." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const updates: Record<string, unknown> = { ...parsed.data };
   if (parsed.data.url !== undefined) {
@@ -80,8 +80,8 @@ export async function updateResourceAction(id: string, raw: unknown): Promise<Ac
 }
 
 export async function deleteResourceAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data: existing } = await supabase
     .from("resources")
@@ -103,8 +103,8 @@ export async function deleteResourceAction(id: string): Promise<ActionResult> {
 }
 
 export async function toggleResourceFavoriteAction(id: string, nextValue: boolean): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("resources")
     .update({ is_favorite: nextValue })
@@ -116,8 +116,8 @@ export async function toggleResourceFavoriteAction(id: string, nextValue: boolea
 }
 
 export async function updateResourceStatusAction(id: string, status: ResourceStatus): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("resources")
     .update({ status, last_accessed_at: new Date().toISOString() })
@@ -130,7 +130,7 @@ export async function updateResourceStatusAction(id: string, status: ResourceSta
 }
 
 export async function touchResourceAccessAction(id: string): Promise<void> {
-  const { supabase, user } = await getAuthenticatedUser();
+  const { supabase, user } = await requireAdmin();
   if (!supabase || !user) return;
   await supabase
     .from("resources")
@@ -149,8 +149,8 @@ export async function bulkImportResourcesAction(
     tags?: string[];
   }[]
 ): Promise<ActionResult<{ imported: number; skipped: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   if (!Array.isArray(items) || items.length === 0) return { ok: false, error: "No items provided." };
 
   const { data: existingRows } = await supabase
@@ -212,8 +212,8 @@ export async function createCollectionAction(
   description = "",
   color = "#6366F1"
 ): Promise<ActionResult<{ id: string }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   if (!name.trim()) return { ok: false, error: "Collection name is required." };
 
   const { data, error } = await supabase
@@ -227,8 +227,8 @@ export async function createCollectionAction(
 }
 
 export async function deleteCollectionAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("resource_collections")
     .delete()

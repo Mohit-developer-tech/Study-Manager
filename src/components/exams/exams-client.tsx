@@ -26,9 +26,11 @@ import type { Exam, MockTest } from "@/lib/types/database";
 export function ExamsClient({
   exams,
   mockTests,
+  canEdit = true,
 }: {
   exams: Exam[];
   mockTests: MockTest[];
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -71,14 +73,20 @@ export function ExamsClient({
         title="Exam Center"
         description="Dedicated preparation workspaces for GATE CSE, MPSC, and custom exams. Enter your own official exam dates, syllabus weightages, and PYQ targets."
         actions={
-          <>
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/mock-tests">Mock Tests &amp; Mistakes</Link>
-            </Button>
-            <Button size="sm" onClick={() => setOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> New Exam
-            </Button>
-          </>
+          canEdit ? (
+            <>
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/mock-tests">Mock Tests &amp; Mistakes</Link>
+              </Button>
+              <Button size="sm" onClick={() => setOpen(true)}>
+                <Plus className="h-3.5 w-3.5" /> New Exam
+              </Button>
+            </>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-line bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+              Read-only view
+            </span>
+          )
         }
       />
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/supabase/server";
 import { scheduleSchema, studySessionSchema, taskSchema } from "@/lib/validations/schemas";
 import {
   generateSmartDailySchedule,
@@ -17,8 +17,8 @@ import type { ScheduleStatus, TaskStatus } from "@/lib/types/database";
 export async function createTaskAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = taskSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid task." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("tasks")
@@ -44,8 +44,8 @@ export async function createTaskAction(raw: unknown): Promise<ActionResult<{ id:
 export async function updateTaskAction(id: string, raw: unknown): Promise<ActionResult> {
   const parsed = taskSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid task." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const updates: Record<string, unknown> = { ...parsed.data };
   if (parsed.data.status === "done") {
@@ -67,8 +67,8 @@ export async function updateTaskStatusAction(id: string, status: TaskStatus): Pr
 }
 
 export async function deleteTaskAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase.from("tasks").delete().eq("id", id).eq("user_id", user.id);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/tasks");
@@ -78,8 +78,8 @@ export async function deleteTaskAction(id: string): Promise<ActionResult> {
 }
 
 export async function rescheduleOverdueTasksAction(targetDate: string): Promise<ActionResult<{ moved: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const today = new Date().toISOString().slice(0, 10);
 
   const { data: overdue } = await supabase
@@ -110,8 +110,8 @@ export async function rescheduleOverdueTasksAction(targetDate: string): Promise<
 export async function createScheduleAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = scheduleSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid schedule." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const start = parsed.data.start_time.slice(0, 5);
   const end = parsed.data.end_time.slice(0, 5);
@@ -164,8 +164,8 @@ export async function createScheduleAction(raw: unknown): Promise<ActionResult<{
 }
 
 export async function updateScheduleStatusAction(id: string, status: ScheduleStatus): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("study_schedules")
     .update({ status })
@@ -179,8 +179,8 @@ export async function updateScheduleStatusAction(id: string, status: ScheduleSta
 }
 
 export async function moveScheduleDateAction(id: string, newDate: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data: current } = await supabase
     .from("study_schedules")
@@ -218,8 +218,8 @@ export async function moveScheduleDateAction(id: string, newDate: string): Promi
 }
 
 export async function deleteScheduleAction(id: string): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("study_schedules")
     .delete()
@@ -233,8 +233,8 @@ export async function deleteScheduleAction(id: string): Promise<ActionResult> {
 }
 
 export async function generateSmartScheduleAction(targetDate: string): Promise<ActionResult<{ created: number }>> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const [
     { data: settings },
@@ -304,8 +304,8 @@ export async function generateWeeklySmartScheduleAction(startDate: string): Prom
 export async function recordStudySessionAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = studySessionSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid session." };
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { data, error } = await supabase
     .from("study_sessions")
@@ -377,8 +377,8 @@ export async function createGoalAction(input: {
   subject_id?: string | null;
   end_date?: string | null;
 }): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   if (!input.title.trim() || input.target_value <= 0) {
     return { ok: false, error: "Provide a title and positive target." };
   }

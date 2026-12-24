@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, requireAdmin } from "@/lib/supabase/server";
 import { profileSchema, settingsSchema } from "@/lib/validations/schemas";
 import { computeStreaks } from "@/lib/algorithms/analytics";
 
@@ -21,8 +21,8 @@ export async function signOutAction(): Promise<void> {
 }
 
 export async function ensureUserBootstrapped(): Promise<void> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return;
+  const { supabase, user, isAdmin } = await getAuthenticatedUser();
+  if (!supabase || !user || !isAdmin) return;
   const { count } = await supabase
     .from("subjects")
     .select("*", { count: "exact", head: true })
@@ -38,8 +38,8 @@ export async function updateProfileAction(raw: unknown): Promise<ActionResult> {
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid profile data." };
   }
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const { error } = await supabase
     .from("profiles")
@@ -63,8 +63,8 @@ export async function updateSettingsAction(raw: unknown): Promise<ActionResult> 
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settings." };
   }
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const sortedIntervals = [...new Set(parsed.data.revision_intervals)].sort((a, b) => a - b);
 
@@ -83,8 +83,8 @@ export async function updateSettingsAction(raw: unknown): Promise<ActionResult> 
 }
 
 export async function markAllNotificationsRead(): Promise<ActionResult> {
-  const { supabase, user } = await getAuthenticatedUser();
-  if (!supabase || !user) return { ok: false, error: "Not authenticated." };
+  const { supabase, user, error: authErr } = await requireAdmin();
+  if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
   const { error } = await supabase
     .from("notifications")
     .update({ is_read: true })

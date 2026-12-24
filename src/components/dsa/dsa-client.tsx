@@ -56,9 +56,11 @@ import { safePercent, toISODate } from "@/lib/utils";
 export function DSAClient({
   initialProblems,
   dailyTarget,
+  canEdit = true,
 }: {
   initialProblems: DSAProblem[];
   dailyTarget: number;
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const today = toISODate();
@@ -236,17 +238,21 @@ export function DSAClient({
                 <ExternalLink className="h-3.5 w-3.5" /> DSA Visualizer
               </a>
             </Button>
-            <Button variant="outline" size="sm" asChild>
-              <a href="/api/export?format=csv&scope=dsa">
-                <Download className="h-3.5 w-3.5" /> Export CSV
-              </a>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-              <Upload className="h-3.5 w-3.5" /> Import CSV
-            </Button>
-            <Button size="sm" onClick={openAdd}>
-              <Plus className="h-3.5 w-3.5" /> Add Problem
-            </Button>
+            {canEdit && (
+              <>
+                <Button variant="outline" size="sm" asChild>
+                  <a href="/api/export?format=csv&scope=dsa">
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </a>
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                  <Upload className="h-3.5 w-3.5" /> Import CSV
+                </Button>
+                <Button size="sm" onClick={openAdd}>
+                  <Plus className="h-3.5 w-3.5" /> Add Problem
+                </Button>
+              </>
+            )}
           </>
         }
       />

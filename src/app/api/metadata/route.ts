@@ -7,9 +7,9 @@ import { checkRateLimit, isBlockedHostOrIp, isSafeHttpUrl, stripHtml } from "@/l
  * Rejects private/loopback/metadata IPs, enforces HTTP/HTTPS, short timeout, and small body size.
  */
 export async function POST(request: Request) {
-  const { user } = await getAuthenticatedUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { user, isAdmin } = await getAuthenticatedUser();
+  if (!user || !isAdmin) {
+    return NextResponse.json({ error: "Forbidden: admin only" }, { status: 403 });
   }
 
   const rate = checkRateLimit(`meta:${user.id}`, 20, 60_000);
