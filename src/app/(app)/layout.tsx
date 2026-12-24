@@ -3,6 +3,8 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { ensureUserBootstrapped } from "@/lib/actions/core";
 
+export const dynamic = "force-dynamic";
+
 export default async function AuthenticatedAppLayout({
   children,
 }: {

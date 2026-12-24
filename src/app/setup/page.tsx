@@ -2,10 +2,12 @@ import Link from "next/link";
 import { AlertCircle, CheckCircle2, Command, Database, KeyRound, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { isGeminiConfigured, isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseConfig, isGeminiConfigured } from "@/lib/supabase/config";
+
+export const dynamic = "force-dynamic";
 
 export default function SetupPage() {
-  const supabaseOk = isSupabaseConfigured();
+  const { configured: supabaseOk, diagnostics } = getSupabaseConfig();
   const geminiOk = isGeminiConfigured();
 
   return (
@@ -35,7 +37,7 @@ export default function SetupPage() {
                 <div>
                   <div className="text-xs font-medium">Supabase URL &amp; Publishable Key</div>
                   <div className="text-[11px] text-muted-foreground">
-                    `NEXT_PUBLIC_SUPABASE_URL` &amp; `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+                    URL: {diagnostics.urlPresent ? (diagnostics.urlValid ? "OK" : "Invalid (must start with https://)") : "Missing"} • Key: {diagnostics.keyPresent ? "OK" : "Missing"}
                   </div>
                 </div>
               </div>
