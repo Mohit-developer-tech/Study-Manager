@@ -1,0 +1,7 @@
+-- Optional seed helper for Supabase CLI (`supabase db reset`).
+-- All achievement definitions and starter data functions are already installed
+-- by migrations 0001-0003. When a user signs up via Supabase Auth, the
+-- `on_auth_user_created` trigger automatically invokes `seed_user_starter_data`.
+--
+-- To manually bootstrap an existing user, run:
+--   select public.seed_user_starter_data('<YOUR-AUTH-USER-UUID>'::uuid);
