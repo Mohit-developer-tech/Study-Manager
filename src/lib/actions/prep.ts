@@ -83,7 +83,10 @@ export async function updateDSAProblemAction(
   return { ok: true, data: { problem: data as DSAProblem } };
 }
 
-export async function updateDSAStatusAction(id: string, status: DSAStatus): Promise<ActionResult> {
+export async function updateDSAStatusAction(
+  id: string,
+  status: DSAStatus
+): Promise<ActionResult<{ problem?: DSAProblem }>> {
   return updateDSAProblemAction(id, { status });
 }
 
