@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 import {
@@ -63,12 +63,17 @@ export function DSAClient({
   canEdit?: boolean;
 }) {
   const router = useRouter();
+  const [problems, setProblems] = useState<DSAProblem[]>(initialProblems);
   const today = toISODate();
   const [search, setSearch] = useState("");
   const [filterTopic, setFilterTopic] = useState("all");
   const [filterDifficulty, setFilterDifficulty] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
   const [importantOnly, setImportantOnly] = useState(false);
+
+  useEffect(() => {
+    setProblems(initialProblems);
+  }, [initialProblems]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -91,12 +96,12 @@ export function DSAClient({
   const [revisionDate, setRevisionDate] = useState("");
   const [isImportant, setIsImportant] = useState(false);
 
-  const solvedProblems = initialProblems.filter((p) => p.status === "solved");
+  const solvedProblems = problems.filter((p) => p.status === "solved");
   const easySolved = solvedProblems.filter((p) => p.difficulty === "easy").length;
   const medSolved = solvedProblems.filter((p) => p.difficulty === "medium").length;
   const hardSolved = solvedProblems.filter((p) => p.difficulty === "hard").length;
   const solvedToday = solvedProblems.filter((p) => p.solved_date === today).length;
-  const revisionQueueCount = initialProblems.filter(
+  const revisionQueueCount = problems.filter(
     (p) => p.status === "needs_revision" || (p.revision_date && p.revision_date <= today)
   ).length;
 
@@ -107,7 +112,7 @@ export function DSAClient({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return initialProblems.filter((p) => {
+    return problems.filter((p) => {
       if (filterTopic !== "all" && p.topic !== filterTopic) return false;
       if (filterDifficulty !== "all" && p.difficulty !== filterDifficulty) return false;
       if (filterStatus !== "all" && p.status !== filterStatus) return false;
@@ -115,7 +120,7 @@ export function DSAClient({
       if (q && !`${p.name} ${p.topic} ${p.sheet_name} ${p.platform}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [initialProblems, search, filterTopic, filterDifficulty, filterStatus, importantOnly]);
+  }, [problems, search, filterTopic, filterDifficulty, filterStatus, importantOnly]);
 
   const openAdd = () => {
     setEditing(null);
@@ -182,9 +187,18 @@ export function DSAClient({
       toast.error(res.error ?? "Failed to save problem.");
       return;
     }
+    const savedProblem = res.data?.problem;
+    if (savedProblem) {
+      setProblems((prev) =>
+        editing
+          ? prev.map((item) => (item.id === savedProblem.id ? savedProblem : item))
+          : [savedProblem, ...prev]
+      );
+    } else {
+      router.refresh();
+    }
     toast.success(editing ? "Problem updated." : "Problem added.");
     setModalOpen(false);
-    router.refresh();
   };
 
   const handleCsvImport = (file: File) => {
@@ -258,7 +272,7 @@ export function DSAClient({
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <StatCard label="Total Solved" value={solvedProblems.length} sublabel={`of ${initialProblems.length} tracked`} icon={<Code2 className="h-4 w-4" />} accent="#F97316" />
+        <StatCard label="Total Solved" value={solvedProblems.length} sublabel={`of ${problems.length} tracked`} icon={<Code2 className="h-4 w-4" />} accent="#F97316" />
         <StatCard label="Today's Target" value={`${solvedToday}/${dailyTarget}`} sublabel={`${safePercent(solvedToday, dailyTarget)}% complete`} accent="#6366F1" />
         <StatCard label="Coding Streak" value={`${codingStreak.currentStreak}d`} sublabel={`Best: ${codingStreak.longestStreak}d`} icon={<Flame className="h-4 w-4" />} accent="#F59E0B" />
         <StatCard label="Difficulty Split" value={`${easySolved}/${medSolved}/${hardSolved}`} sublabel="Easy / Medium / Hard" accent="#10B981" />
@@ -266,14 +280,14 @@ export function DSAClient({
       </div>
 
       {/* Topic-wise mini progress */}
-      {initialProblems.length > 0 && (
+      {problems.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>Topic Progress</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {Array.from(new Set(initialProblems.map((p) => p.topic))).map((t) => {
-              const all = initialProblems.filter((p) => p.topic === t);
+            {Array.from(new Set(problems.map((p) => p.topic))).map((t) => {
+              const all = problems.filter((p) => p.topic === t);
               const done = all.filter((p) => p.status === "solved").length;
               const pct = safePercent(done, all.length);
               return (
@@ -377,37 +391,76 @@ export function DSAClient({
                     {p.time_complexity || "—"} / {p.space_complexity || "—"}
                   </td>
                   <td className="px-3 py-2.5">
-                    <Select
-                      value={p.status}
-                      onValueChange={async (v) => {
-                        await updateDSAStatusAction(p.id, v as DSAStatus);
-                        router.refresh();
-                      }}
-                    >
-                      <SelectTrigger className="h-7 w-[124px] text-[11px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unsolved">Unsolved</SelectItem>
-                        <SelectItem value="attempted">Attempted</SelectItem>
-                        <SelectItem value="solved">Solved</SelectItem>
-                        <SelectItem value="needs_revision">Needs Revision</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {canEdit ? (
+                      <Select
+                        value={p.status}
+                        onValueChange={async (v) => {
+                          const prevStatus = p.status;
+                          const prevSolvedDate = p.solved_date;
+                          const nextStatus = v as DSAStatus;
+                          setProblems((prev) =>
+                            prev.map((item) =>
+                              item.id === p.id
+                                ? {
+                                    ...item,
+                                    status: nextStatus,
+                                    solved_date:
+                                      nextStatus === "solved" ? item.solved_date || today : item.solved_date,
+                                  }
+                                : item
+                            )
+                          );
+                          const res = await updateDSAStatusAction(p.id, nextStatus);
+                          if (!res.ok) {
+                            setProblems((prev) =>
+                              prev.map((item) =>
+                                item.id === p.id
+                                  ? { ...item, status: prevStatus, solved_date: prevSolvedDate }
+                                  : item
+                              )
+                            );
+                            toast.error(res.error ?? "Failed to update status.");
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-7 w-[124px] text-[11px]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unsolved">Unsolved</SelectItem>
+                          <SelectItem value="attempted">Attempted</SelectItem>
+                          <SelectItem value="solved">Solved</SelectItem>
+                          <SelectItem value="needs_revision">Needs Revision</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground capitalize">
+                        {p.status.replace(/_/g, " ")}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(p)}>
-                      <Edit2 className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-rose-400"
-                      onClick={async () => {
-                        await deleteDSAProblemAction(p.id);
-                        router.refresh();
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {canEdit && (
+                      <>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(p)}>
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-rose-400"
+                          onClick={async () => {
+                            const backup = p;
+                            setProblems((prev) => prev.filter((item) => item.id !== p.id));
+                            const res = await deleteDSAProblemAction(p.id);
+                            if (!res.ok) {
+                              setProblems((prev) => [backup, ...prev]);
+                              toast.error(res.error ?? "Failed to delete problem.");
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

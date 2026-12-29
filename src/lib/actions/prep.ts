@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import {
   dsaProblemSchema,
@@ -11,11 +12,13 @@ import {
 import { normalizeSafeUrl } from "@/lib/security/guards";
 import { computeAccuracy } from "@/lib/algorithms/analytics";
 import { syncUserAchievements, type ActionResult } from "./core";
-import type { DSAStatus, MistakeStatus } from "@/lib/types/database";
+import type { DSAProblem, DSAStatus, MistakeStatus } from "@/lib/types/database";
 
 // --- DSA Tracker ---
 
-export async function createDSAProblemAction(raw: unknown): Promise<ActionResult<{ id: string }>> {
+export async function createDSAProblemAction(
+  raw: unknown
+): Promise<ActionResult<{ id: string; problem?: DSAProblem }>> {
   const parsed = dsaProblemSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid problem." };
   const { supabase, user, error: authErr } = await requireAdmin();
@@ -31,18 +34,25 @@ export async function createDSAProblemAction(raw: unknown): Promise<ActionResult
       solved_date: parsed.data.status === "solved" ? parsed.data.solved_date || today : parsed.data.solved_date || null,
       revision_date: parsed.data.revision_date || null,
     })
-    .select("id")
+    .select("*")
     .single();
 
   if (error) return { ok: false, error: error.message };
-  if (parsed.data.status === "solved") await syncUserAchievements();
+  if (parsed.data.status === "solved") {
+    after(async () => {
+      await syncUserAchievements({ supabase, user }).catch(() => {});
+    });
+  }
   revalidatePath("/dsa");
   revalidatePath("/dashboard");
   revalidatePath("/analytics");
-  return { ok: true, data };
+  return { ok: true, data: { id: data.id, problem: data as DSAProblem } };
 }
 
-export async function updateDSAProblemAction(id: string, raw: unknown): Promise<ActionResult> {
+export async function updateDSAProblemAction(
+  id: string,
+  raw: unknown
+): Promise<ActionResult<{ problem?: DSAProblem }>> {
   const parsed = dsaProblemSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid problem." };
   const { supabase, user, error: authErr } = await requireAdmin();
@@ -54,13 +64,23 @@ export async function updateDSAProblemAction(id: string, raw: unknown): Promise<
     updates.solved_date = new Date().toISOString().slice(0, 10);
   }
 
-  const { error } = await supabase.from("dsa_problems").update(updates).eq("id", id).eq("user_id", user.id);
+  const { data, error } = await supabase
+    .from("dsa_problems")
+    .update(updates)
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("*")
+    .single();
   if (error) return { ok: false, error: error.message };
-  await syncUserAchievements();
+  if (parsed.data.status === "solved") {
+    after(async () => {
+      await syncUserAchievements({ supabase, user }).catch(() => {});
+    });
+  }
   revalidatePath("/dsa");
   revalidatePath("/dashboard");
   revalidatePath("/analytics");
-  return { ok: true };
+  return { ok: true, data: { problem: data as DSAProblem } };
 }
 
 export async function updateDSAStatusAction(id: string, status: DSAStatus): Promise<ActionResult> {
@@ -106,7 +126,9 @@ export async function bulkImportDSAProblemsAction(
     const { error } = await supabase.from("dsa_problems").insert(valid);
     if (error) return { ok: false, error: error.message };
   }
-  await syncUserAchievements();
+  after(async () => {
+    await syncUserAchievements({ supabase, user }).catch(() => {});
+  });
   revalidatePath("/dsa");
   revalidatePath("/analytics");
   return { ok: true, data: { imported: valid.length, skipped } };

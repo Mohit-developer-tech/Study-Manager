@@ -1,5 +1,6 @@
 "use server";
 
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAuthenticatedUser, requireAdmin } from "@/lib/supabase/server";
@@ -98,8 +99,11 @@ export async function markAllNotificationsRead(): Promise<ActionResult> {
 /**
  * Evaluates and unlocks achievements based strictly on actual database records.
  */
-export async function syncUserAchievements(): Promise<void> {
-  const { supabase, user } = await getAuthenticatedUser();
+export async function syncUserAchievements(ctx?: {
+  supabase: SupabaseClient;
+  user: User;
+}): Promise<void> {
+  const { supabase, user } = ctx ?? (await getAuthenticatedUser());
   if (!supabase || !user) return;
 
   const [

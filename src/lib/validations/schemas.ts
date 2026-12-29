@@ -68,6 +68,10 @@ export const resourceSchema = z.object({
   is_favorite: z.boolean().default(false),
   estimated_minutes: z.coerce.number().int().min(0).max(100000).default(0),
   remarks: z.string().trim().max(2000).default(""),
+  storage_path: z.string().trim().max(512).optional().nullable(),
+  file_name: z.string().trim().max(255).optional().nullable(),
+  file_size_bytes: z.coerce.number().int().min(0).max(50 * 1024 * 1024).optional().nullable(),
+  mime_type: z.string().trim().max(120).optional().nullable(),
 });
 
 export const taskSchema = z.object({

@@ -96,6 +96,44 @@ export function extractYouTubePlaylistId(rawUrl: string): string | null {
   }
 }
 
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
+
+export function isImageResource(resource: {
+  mime_type?: string | null;
+  storage_path?: string | null;
+  url?: string | null;
+}): boolean {
+  if (resource.mime_type && resource.mime_type.toLowerCase().startsWith("image/")) {
+    return true;
+  }
+  if (resource.storage_path && IMAGE_EXT_REGEX.test(resource.storage_path.split("?")[0])) {
+    return true;
+  }
+  if (resource.url) {
+    try {
+      const parsed = new URL(resource.url);
+      return IMAGE_EXT_REGEX.test(parsed.pathname);
+    } catch {
+      return IMAGE_EXT_REGEX.test(resource.url.split("?")[0]);
+    }
+  }
+  return false;
+}
+
+export function isPdfResource(resource: {
+  mime_type?: string | null;
+  storage_path?: string | null;
+  resource_type?: string | null;
+}): boolean {
+  if (resource.mime_type && resource.mime_type.toLowerCase() === "application/pdf") {
+    return true;
+  }
+  if (resource.storage_path && /\.pdf$/i.test(resource.storage_path.split("?")[0])) {
+    return true;
+  }
+  return resource.resource_type === "pdf" && Boolean(resource.storage_path);
+}
+
 export function csvEscape(value: unknown): string {
   const str = String(value ?? "");
   // Protect against CSV formula injection (Excel/Sheets)

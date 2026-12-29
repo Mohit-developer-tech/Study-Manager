@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
 import {
   ExternalLink,
   FileText,
   Grid,
+  Image as ImageIcon,
   List,
   Loader2,
   Plus,
@@ -43,6 +44,7 @@ import {
 } from "@/components/ui/select";
 import { EmptyState, PageHeader, PriorityBadge } from "@/components/shared/common";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ResourceViewerDialog } from "@/components/shared/resource-viewer-dialog";
 import {
   RESOURCE_TYPE_LABELS,
   type Resource,
@@ -63,24 +65,40 @@ import {
   updateResourceAction,
   updateResourceStatusAction,
 } from "@/lib/actions/resources";
-import { extractYouTubeId, extractYouTubePlaylistId, formatMinutes } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { ADMIN_USER_ID } from "@/lib/security/admin";
+import {
+  ALLOWED_UPLOAD_MIME_TYPES,
+  MAX_UPLOAD_SIZE_BYTES,
+  sanitizeFileName,
+} from "@/lib/security/guards";
+import {
+  extractYouTubeId,
+  extractYouTubePlaylistId,
+  formatMinutes,
+  isImageResource,
+} from "@/lib/utils";
 
 const ALL_TYPES = Object.entries(RESOURCE_TYPE_LABELS) as [ResourceType, string][];
 
 export function ResourcesClient({
   initialResources,
+  initialSignedUrls = {},
   subjects,
   topics,
   collections,
   canEdit = true,
 }: {
   initialResources: Resource[];
+  initialSignedUrls?: Record<string, string>;
   subjects: Subject[];
   topics: Topic[];
   collections: ResourceCollection[];
   canEdit?: boolean;
 }) {
   const router = useRouter();
+  const [resources, setResources] = useState<Resource[]>(initialResources);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>(initialSignedUrls);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<string>("all");
   const [filterSubject, setFilterSubject] = useState<string>("all");
@@ -89,6 +107,14 @@ export function ResourcesClient({
   const [sortBy, setSortBy] = useState<"recent" | "title" | "priority">("recent");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
+  useEffect(() => {
+    setResources(initialResources);
+  }, [initialResources]);
+
+  useEffect(() => {
+    setSignedUrls((prev) => ({ ...prev, ...initialSignedUrls }));
+  }, [initialSignedUrls]);
+
   // Modals
   const [addOpen, setAddOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -96,8 +122,6 @@ export function ResourcesClient({
   const [editing, setEditing] = useState<Resource | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Resource | null>(null);
   const [viewerResource, setViewerResource] = useState<Resource | null>(null);
-  const [viewerSignedUrl, setViewerSignedUrl] = useState<string | null>(null);
-  const [viewerLoading, setViewerLoading] = useState(false);
 
   // Add/Edit form state
   const [title, setTitle] = useState("");
@@ -112,8 +136,21 @@ export function ResourcesClient({
   const [estimatedMin, setEstimatedMin] = useState(0);
   const [remarks, setRemarks] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null);
   const [fetchingMeta, setFetchingMeta] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!uploadFile || !uploadFile.type.startsWith("image/")) {
+      setUploadPreviewUrl(null);
+      return;
+    }
+    const objUrl = URL.createObjectURL(uploadFile);
+    setUploadPreviewUrl(objUrl);
+    return () => {
+      URL.revokeObjectURL(objUrl);
+    };
+  }, [uploadFile]);
 
   // Bulk import state
   const [bulkText, setBulkText] = useState("");
@@ -128,7 +165,7 @@ export function ResourcesClient({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = initialResources.filter((r) => {
+    const list = resources.filter((r) => {
       if (filterType !== "all" && r.resource_type !== filterType) return false;
       if (filterSubject !== "all" && r.subject_id !== filterSubject) return false;
       if (filterStatus !== "all" && r.status !== filterStatus) return false;
@@ -146,7 +183,7 @@ export function ResourcesClient({
       return [...list].sort((a, b) => (rank[b.priority] ?? 0) - (rank[a.priority] ?? 0));
     }
     return [...list].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
-  }, [initialResources, search, filterType, filterSubject, filterStatus, favoritesOnly, sortBy]);
+  }, [resources, search, filterType, filterSubject, filterStatus, favoritesOnly, sortBy]);
 
   const openAdd = () => {
     setEditing(null);
@@ -211,19 +248,55 @@ export function ResourcesClient({
     setSaving(true);
     try {
       let uploadedMeta: {
-        storage_path?: string;
-        file_name?: string;
-        file_size_bytes?: number;
-        mime_type?: string;
+        storage_path?: string | null;
+        file_name?: string | null;
+        file_size_bytes?: number | null;
+        mime_type?: string | null;
       } = {};
+      let freshSignedUrl: string | null = null;
 
       if (uploadFile) {
-        const fd = new FormData();
-        fd.append("file", uploadFile);
-        const upRes = await fetch("/api/resources/upload", { method: "POST", body: fd });
-        const upJson = await upRes.json();
-        if (!upRes.ok) throw new Error(upJson.error || "File upload failed.");
-        uploadedMeta = upJson;
+        if (uploadFile.size <= 0 || uploadFile.size > MAX_UPLOAD_SIZE_BYTES) {
+          throw new Error("File size must be between 1 byte and 50 MB.");
+        }
+        if (!ALLOWED_UPLOAD_MIME_TYPES.has(uploadFile.type)) {
+          throw new Error("Unsupported file type. Allowed: PDF, PNG, JPEG, WEBP, TXT, Markdown.");
+        }
+
+        const browserSupabase = createClient();
+        const { data: sessionData } = await browserSupabase.auth.getSession();
+        const ownerFolder = sessionData.session?.user?.id || ADMIN_USER_ID;
+        const safeName = sanitizeFileName(uploadFile.name);
+        const path = `${ownerFolder}/${Date.now()}-${safeName}`;
+
+        const { error: uploadErr } = await browserSupabase.storage
+          .from("study-resources")
+          .upload(path, uploadFile, {
+            contentType: uploadFile.type,
+            upsert: false,
+          });
+        if (uploadErr) throw new Error(uploadErr.message || "File upload failed.");
+
+        uploadedMeta = {
+          storage_path: path,
+          file_name: uploadFile.name,
+          file_size_bytes: uploadFile.size,
+          mime_type: uploadFile.type,
+        };
+
+        if (uploadFile.type.startsWith("image/")) {
+          const { data: signedData } = await browserSupabase.storage
+            .from("study-resources")
+            .createSignedUrl(path, 3600);
+          freshSignedUrl = signedData?.signedUrl ?? null;
+        }
+      } else if (editing) {
+        uploadedMeta = {
+          storage_path: editing.storage_path,
+          file_name: editing.file_name,
+          file_size_bytes: editing.file_size_bytes,
+          mime_type: editing.mime_type,
+        };
       }
 
       const tags = tagsInput
@@ -251,9 +324,23 @@ export function ResourcesClient({
         : await createResourceAction(payload);
 
       if (!res.ok) throw new Error(res.error || "Failed to save resource.");
+
+      const savedResource = res.data?.resource;
+      if (savedResource) {
+        setResources((prev) =>
+          editing
+            ? prev.map((item) => (item.id === savedResource.id ? savedResource : item))
+            : [savedResource, ...prev]
+        );
+        if (freshSignedUrl) {
+          setSignedUrls((prev) => ({ ...prev, [savedResource.id]: freshSignedUrl as string }));
+        }
+      } else {
+        router.refresh();
+      }
+
       toast.success(editing ? "Resource updated." : "Resource saved to library.");
       setAddOpen(false);
-      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save resource.");
     } finally {
@@ -261,27 +348,10 @@ export function ResourcesClient({
     }
   };
 
-  const handleOpenViewer = async (r: Resource) => {
+  const handleOpenViewer = (r: Resource) => {
     setViewerResource(r);
-    setViewerSignedUrl(null);
-    if (r.storage_path) {
-      setViewerLoading(true);
-      try {
-        const res = await fetch("/api/resources/signed-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resourceId: r.id }),
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "Unable to open file.");
-        setViewerSignedUrl(json.signedUrl);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to load private file.");
-      } finally {
-        setViewerLoading(false);
-      }
-    } else {
-      await touchResourceAccessAction(r.id);
+    if (!r.storage_path) {
+      touchResourceAccessAction(r.id).catch(() => {});
     }
   };
 
@@ -363,9 +433,6 @@ export function ResourcesClient({
   };
 
   const availableTopics = topics.filter((t) => subjectId === "none" || t.subject_id === subjectId);
-
-  const ytId = viewerResource?.url ? extractYouTubeId(viewerResource.url) : null;
-  const ytPlaylistId = viewerResource?.url ? extractYouTubePlaylistId(viewerResource.url) : null;
 
   return (
     <div className="space-y-6">
@@ -487,9 +554,26 @@ export function ResourcesClient({
             const ytThumbId = r.url ? extractYouTubeId(r.url) : null;
             const isEmbeddableYt =
               r.url && (ytThumbId || extractYouTubePlaylistId(r.url));
+            const isImg = isImageResource(r);
+            const imgSrc = isImg ? signedUrls[r.id] || r.url || null : null;
             return (
               <Card key={r.id} className="group flex flex-col justify-between overflow-hidden hover:border-accent/50 transition-colors">
-                {ytThumbId && (
+                {imgSrc ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenViewer(r)}
+                    className="relative aspect-video w-full overflow-hidden bg-canvas border-b border-line focus:outline-none"
+                    aria-label={`View ${r.title}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imgSrc}
+                      alt={r.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  </button>
+                ) : ytThumbId ? (
                   <button
                     type="button"
                     onClick={() => handleOpenViewer(r)}
@@ -509,7 +593,7 @@ export function ResourcesClient({
                       </span>
                     </div>
                   </button>
-                )}
+                ) : null}
                 <CardContent className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -518,17 +602,28 @@ export function ResourcesClient({
                       </Badge>
                       <h3 className="text-sm font-semibold leading-snug line-clamp-2">{r.title}</h3>
                     </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await toggleResourceFavoriteAction(r.id, !r.is_favorite);
-                        router.refresh();
-                      }}
-                      className="text-muted-foreground hover:text-amber-400 shrink-0"
-                      aria-label="Toggle favorite"
-                    >
-                      <Star className={`h-4 w-4 ${r.is_favorite ? "fill-amber-400 text-amber-400" : ""}`} />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextVal = !r.is_favorite;
+                          setResources((prev) =>
+                            prev.map((item) => (item.id === r.id ? { ...item, is_favorite: nextVal } : item))
+                          );
+                          const res = await toggleResourceFavoriteAction(r.id, nextVal);
+                          if (!res.ok) {
+                            setResources((prev) =>
+                              prev.map((item) => (item.id === r.id ? { ...item, is_favorite: !nextVal } : item))
+                            );
+                            toast.error(res.error ?? "Failed to update favorite.");
+                          }
+                        }}
+                        className="text-muted-foreground hover:text-amber-400 shrink-0"
+                        aria-label="Toggle favorite"
+                      >
+                        <Star className={`h-4 w-4 ${r.is_favorite ? "fill-amber-400 text-amber-400" : ""}`} />
+                      </button>
+                    )}
                   </div>
 
                   {r.description && (
@@ -553,26 +648,48 @@ export function ResourcesClient({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
-                    <Select
-                      value={r.status}
-                      onValueChange={async (v) => {
-                        await updateResourceStatusAction(r.id, v as ResourceStatus);
-                        router.refresh();
-                      }}
-                    >
-                      <SelectTrigger className="h-7 w-[112px] text-[11px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="not_started">Not Started</SelectItem>
-                        <SelectItem value="in_progress">In Progress</SelectItem>
-                        <SelectItem value="completed">Completed</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {canEdit ? (
+                      <Select
+                        value={r.status}
+                        onValueChange={async (v) => {
+                          const prevStatus = r.status;
+                          const nextStatus = v as ResourceStatus;
+                          setResources((prev) =>
+                            prev.map((item) => (item.id === r.id ? { ...item, status: nextStatus } : item))
+                          );
+                          const res = await updateResourceStatusAction(r.id, nextStatus);
+                          if (!res.ok) {
+                            setResources((prev) =>
+                              prev.map((item) => (item.id === r.id ? { ...item, status: prevStatus } : item))
+                            );
+                            toast.error(res.error ?? "Failed to update status.");
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-7 w-[112px] text-[11px]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="not_started">Not Started</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground capitalize">
+                        {r.status.replace(/_/g, " ")}
+                      </span>
+                    )}
 
                     <div className="flex items-center gap-1">
-                      {(r.storage_path || isEmbeddableYt) && (
+                      {(r.storage_path || isEmbeddableYt || isImg) && (
                         <Button variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={() => handleOpenViewer(r)}>
-                          {r.storage_path ? <FileText className="h-3 w-3" /> : <Video className="h-3 w-3" />}
-                          View
+                          {isImg ? (
+                            <ImageIcon className="h-3 w-3" />
+                          ) : r.storage_path ? (
+                            <FileText className="h-3 w-3" />
+                          ) : (
+                            <Video className="h-3 w-3" />
+                          )}
+                          {isImg ? "Image" : "View"}
                         </Button>
                       )}
                       {r.url && (
@@ -581,7 +698,7 @@ export function ResourcesClient({
                           size="icon"
                           className="h-7 w-7"
                           asChild
-                          onClick={() => touchResourceAccessAction(r.id)}
+                          onClick={() => touchResourceAccessAction(r.id).catch(() => {})}
                         >
                           <a href={r.url} target="_blank" rel="noopener noreferrer" aria-label="Open external link">
                             <ExternalLink className="h-3.5 w-3.5" />
@@ -610,10 +727,27 @@ export function ResourcesClient({
           {filtered.map((r) => {
             const sub = r.subject_id ? subjectMap.get(r.subject_id) : null;
             const ytThumbId = r.url ? extractYouTubeId(r.url) : null;
+            const isImg = isImageResource(r);
+            const imgSrc = isImg ? signedUrls[r.id] || r.url || null : null;
             return (
               <div key={r.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-2.5">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {ytThumbId && (
+                  {imgSrc ? (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenViewer(r)}
+                      className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md border border-line bg-canvas"
+                      aria-label={`View ${r.title}`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={imgSrc}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ) : ytThumbId ? (
                     <button
                       type="button"
                       onClick={() => handleOpenViewer(r)}
@@ -631,7 +765,7 @@ export function ResourcesClient({
                         <Play className="h-4 w-4 text-white fill-white" />
                       </span>
                     </button>
-                  )}
+                  ) : null}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold truncate">{r.title}</span>
@@ -648,9 +782,9 @@ export function ResourcesClient({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {r.storage_path && (
+                  {(r.storage_path || isImg) && (
                     <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => handleOpenViewer(r)}>
-                      PDF
+                      {isImg ? "Image" : "PDF"}
                     </Button>
                   )}
                   {r.url && (
@@ -778,6 +912,27 @@ export function ResourcesClient({
                 onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
                 className="text-xs cursor-pointer"
               />
+              {uploadPreviewUrl && (
+                <div className="mt-2 overflow-hidden rounded-lg border border-border bg-muted/20 p-2 flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={uploadPreviewUrl}
+                    alt="Selected preview"
+                    className="h-14 w-20 rounded object-cover border border-border shrink-0"
+                  />
+                  <div className="min-w-0 text-xs">
+                    <div className="font-medium truncate">{uploadFile?.name}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {uploadFile ? `${Math.round(uploadFile.size / 1024)} KB • Ready to upload` : ""}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {!uploadFile && editing?.file_name && (
+                <p className="text-[11px] text-muted-foreground">
+                  Currently attached: <span className="font-medium text-foreground">{editing.file_name}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -920,58 +1075,12 @@ export function ResourcesClient({
         </DialogContent>
       </Dialog>
 
-      {/* In-app Viewer (Private PDF signed URL / YouTube embed) */}
-      <Dialog open={Boolean(viewerResource)} onOpenChange={(o) => !o && setViewerResource(null)}>
-        <DialogContent className="max-w-4xl bg-panel border-line">
-          <DialogHeader>
-            <div className="flex flex-wrap items-start justify-between gap-2 pr-6">
-              <div className="min-w-0">
-                <DialogTitle className="truncate font-display">{viewerResource?.title}</DialogTitle>
-                <DialogDescription className="mt-1">
-                  {viewerResource?.storage_path
-                    ? "Served via short-lived private signed URL (expires in 1 hour)."
-                    : "Embedded YouTube player. Use Open in new tab if playback is restricted."}
-                </DialogDescription>
-              </div>
-              {(viewerSignedUrl || viewerResource?.url) && (
-                <Button variant="outline" size="sm" asChild className="h-8 text-xs shrink-0">
-                  <a
-                    href={viewerSignedUrl || viewerResource?.url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" /> Open in new tab
-                  </a>
-                </Button>
-              )}
-            </div>
-          </DialogHeader>
-          <div className="w-full h-[65vh] rounded-xl border border-line bg-canvas overflow-hidden flex items-center justify-center">
-            {viewerLoading ? (
-              <Loader2 className="h-6 w-6 animate-spin text-accent" />
-            ) : viewerSignedUrl ? (
-              <iframe src={viewerSignedUrl} title={viewerResource?.title || "PDF Viewer"} className="w-full h-full bg-white" />
-            ) : ytId ? (
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${ytId}`}
-                title={viewerResource?.title || "YouTube Video"}
-                className="w-full h-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            ) : ytPlaylistId ? (
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/videoseries?list=${ytPlaylistId}`}
-                title={viewerResource?.title || "YouTube Playlist"}
-                className="w-full h-full"
-                allowFullScreen
-              />
-            ) : (
-              <p className="text-xs text-muted-foreground">Preview unavailable for this resource.</p>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* In-app Viewer (Private PDF/Image signed URL / YouTube embed) */}
+      <ResourceViewerDialog
+        resource={viewerResource}
+        initialSignedUrl={viewerResource ? signedUrls[viewerResource.id] ?? null : null}
+        onClose={() => setViewerResource(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -982,12 +1091,14 @@ export function ResourcesClient({
         destructive
         onConfirm={async () => {
           if (!deleteTarget) return;
-          const res = await deleteResourceAction(deleteTarget.id);
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          setResources((prev) => prev.filter((item) => item.id !== target.id));
+          const res = await deleteResourceAction(target.id);
           if (res.ok) {
             toast.success("Resource deleted.");
-            setDeleteTarget(null);
-            router.refresh();
           } else {
+            setResources((prev) => [target, ...prev]);
             toast.error(res.error);
           }
         }}

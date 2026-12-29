@@ -24,6 +24,7 @@ import {
   ExternalLink,
   FileText,
   GripVertical,
+  Image as ImageIcon,
   List,
   Plus,
   Timer,
@@ -34,7 +35,7 @@ import {
   Play,
 } from "lucide-react";
 import { ResourceViewerDialog } from "@/components/shared/resource-viewer-dialog";
-import { extractYouTubeId, extractYouTubePlaylistId } from "@/lib/utils";
+import { extractYouTubeId, extractYouTubePlaylistId, isImageResource, isPdfResource } from "@/lib/utils";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -185,6 +186,7 @@ export function SubjectWorkspaceClient({
   modules,
   initialTopics,
   resources,
+  initialSignedUrls = {},
   notes,
   tasks,
   revisions,
@@ -195,6 +197,7 @@ export function SubjectWorkspaceClient({
   modules: Module[];
   initialTopics: Topic[];
   resources: Resource[];
+  initialSignedUrls?: Record<string, string>;
   notes: Note[];
   tasks: Task[];
   revisions: RevisionItem[];
@@ -593,9 +596,27 @@ export function SubjectWorkspaceClient({
                 const isYt = Boolean(
                   r.url && (ytThumbId || extractYouTubePlaylistId(r.url))
                 );
+                const isImg = isImageResource(r);
+                const isPdf = isPdfResource(r);
+                const imgSrc = isImg ? initialSignedUrls[r.id] || r.url || null : null;
                 return (
                   <Card key={r.id} className="group overflow-hidden hover:border-accent/50 transition-colors flex flex-col justify-between">
-                    {ytThumbId && (
+                    {imgSrc ? (
+                      <button
+                        type="button"
+                        onClick={() => setViewerResource(r)}
+                        className="relative aspect-video w-full overflow-hidden bg-canvas border-b border-line"
+                        aria-label={`View ${r.title}`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imgSrc}
+                          alt={r.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      </button>
+                    ) : ytThumbId ? (
                       <button
                         type="button"
                         onClick={() => setViewerResource(r)}
@@ -615,7 +636,7 @@ export function SubjectWorkspaceClient({
                           </span>
                         </div>
                       </button>
-                    )}
+                    ) : null}
                     <CardContent className="p-4 flex items-start justify-between gap-3 flex-1">
                       <div className="min-w-0">
                         <div className="text-xs font-semibold truncate">{r.title}</div>
@@ -632,19 +653,21 @@ export function SubjectWorkspaceClient({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {(r.storage_path || isYt) && (
+                        {(r.storage_path || isYt || isImg) && (
                           <Button
                             variant="outline"
                             size="sm"
                             className="h-7 px-2.5 text-[11px] border-accent/40 text-accent"
                             onClick={() => setViewerResource(r)}
                           >
-                            {r.storage_path ? (
+                            {isImg ? (
+                              <ImageIcon className="h-3.5 w-3.5" />
+                            ) : r.storage_path ? (
                               <FileText className="h-3.5 w-3.5" />
                             ) : (
                               <Video className="h-3.5 w-3.5" />
                             )}
-                            {r.storage_path ? "View PDF" : "Watch"}
+                            {isImg ? "View" : isPdf ? "View PDF" : r.storage_path ? "View" : "Watch"}
                           </Button>
                         )}
                         {r.url && (
@@ -668,6 +691,7 @@ export function SubjectWorkspaceClient({
           )}
           <ResourceViewerDialog
             resource={viewerResource}
+            initialSignedUrl={viewerResource ? initialSignedUrls[viewerResource.id] ?? null : null}
             onClose={() => setViewerResource(null)}
           />
         </TabsContent>

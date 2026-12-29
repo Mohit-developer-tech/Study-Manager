@@ -1,22 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/lib/supabase/server";
 import { resourceSchema } from "@/lib/validations/schemas";
 import { normalizeSafeUrl } from "@/lib/security/guards";
 import { syncUserAchievements, type ActionResult } from "./core";
-import type { ResourceStatus } from "@/lib/types/database";
+import type { Resource, ResourceStatus } from "@/lib/types/database";
+
+function sanitizeStoragePath(path: string | null | undefined, userId: string): string | null {
+  if (!path) return null;
+  const trimmed = path.trim();
+  if (!trimmed || !trimmed.startsWith(`${userId}/`) || trimmed.includes("..")) return null;
+  return trimmed;
+}
 
 export async function createResourceAction(
   raw: unknown,
   options?: { allowDuplicate?: boolean }
-): Promise<ActionResult<{ id: string; duplicate?: boolean }>> {
+): Promise<ActionResult<{ id: string; resource?: Resource; duplicate?: boolean }>> {
   const parsed = resourceSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid resource." };
   const { supabase, user, error: authErr } = await requireAdmin();
   if (!supabase || !user) return { ok: false, error: authErr ?? "Forbidden." };
 
   const normalizedUrl = normalizeSafeUrl(parsed.data.url);
+  const safeStoragePath = sanitizeStoragePath(parsed.data.storage_path, user.id);
 
   if (normalizedUrl && !options?.allowDuplicate) {
     const { data: dup } = await supabase
@@ -40,22 +49,31 @@ export async function createResourceAction(
       user_id: user.id,
       ...parsed.data,
       url: normalizedUrl,
+      storage_path: safeStoragePath,
+      file_name: safeStoragePath ? parsed.data.file_name || null : null,
+      file_size_bytes: safeStoragePath ? parsed.data.file_size_bytes ?? null : null,
+      mime_type: safeStoragePath ? parsed.data.mime_type || null : null,
       subject_id: parsed.data.subject_id || null,
       module_id: parsed.data.module_id || null,
       topic_id: parsed.data.topic_id || null,
     })
-    .select("id")
+    .select("*")
     .single();
 
   if (error) return { ok: false, error: error.message };
-  await syncUserAchievements();
+  after(async () => {
+    await syncUserAchievements({ supabase, user }).catch(() => {});
+  });
   revalidatePath("/resources");
   revalidatePath("/dashboard");
   revalidatePath("/subjects");
-  return { ok: true, data };
+  return { ok: true, data: { id: data.id, resource: data as Resource } };
 }
 
-export async function updateResourceAction(id: string, raw: unknown): Promise<ActionResult> {
+export async function updateResourceAction(
+  id: string,
+  raw: unknown
+): Promise<ActionResult<{ resource?: Resource }>> {
   const parsed = resourceSchema.partial().safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid update." };
   const { supabase, user, error: authErr } = await requireAdmin();
@@ -65,18 +83,29 @@ export async function updateResourceAction(id: string, raw: unknown): Promise<Ac
   if (parsed.data.url !== undefined) {
     updates.url = normalizeSafeUrl(parsed.data.url);
   }
+  if (parsed.data.storage_path !== undefined) {
+    const safeStoragePath = sanitizeStoragePath(parsed.data.storage_path, user.id);
+    updates.storage_path = safeStoragePath;
+    if (!safeStoragePath) {
+      updates.file_name = null;
+      updates.file_size_bytes = null;
+      updates.mime_type = null;
+    }
+  }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("resources")
     .update(updates)
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("*")
+    .single();
 
   if (error) return { ok: false, error: error.message };
   revalidatePath("/resources");
   revalidatePath("/dashboard");
   revalidatePath("/subjects");
-  return { ok: true };
+  return { ok: true, data: { resource: data as Resource } };
 }
 
 export async function deleteResourceAction(id: string): Promise<ActionResult> {
@@ -201,7 +230,9 @@ export async function bulkImportResourcesAction(
     if (error) return { ok: false, error: error.message };
   }
 
-  await syncUserAchievements();
+  after(async () => {
+    await syncUserAchievements({ supabase, user }).catch(() => {});
+  });
   revalidatePath("/resources");
   revalidatePath("/dashboard");
   return { ok: true, data: { imported: validRows.length, skipped } };

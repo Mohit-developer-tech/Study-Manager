@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseConfig } from "./config";
@@ -29,7 +30,7 @@ export async function createServerSupabaseClient() {
   });
 }
 
-export async function getAuthenticatedUser() {
+export const getAuthenticatedUser = cache(async function getAuthenticatedUser() {
   const supabase = await createServerSupabaseClient();
   if (!supabase) {
     return { supabase: null, user: null, isAdmin: false, ownerId: ADMIN_USER_ID, configured: false };
@@ -44,7 +45,7 @@ export async function getAuthenticatedUser() {
     ownerId: ADMIN_USER_ID,
     configured: true,
   };
-}
+});
 
 export async function requireAdmin() {
   const { supabase, user, isAdmin, configured } = await getAuthenticatedUser();
