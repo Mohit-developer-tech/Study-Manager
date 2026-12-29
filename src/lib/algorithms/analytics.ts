@@ -42,7 +42,9 @@ export function computeStreaks(
 
   while (cursor && uniqueSet.has(cursor)) {
     current += 1;
+    const prev = cursor;
     cursor = addDaysToDateString(cursor, -1);
+    if (cursor === prev) break;
   }
 
   return {

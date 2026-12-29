@@ -20,7 +20,8 @@ export interface RevisionScheduleResult extends RevisionScheduleState {
 export function addDaysToDateString(baseDate: string, days: number): string {
   const [y, m, d] = baseDate.split("-").map(Number);
   const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
-  dt.setUTCDate(dt.getUTCDate() + Math.max(0, Math.round(days)));
+  const delta = Number.isFinite(days) ? Math.round(days) : 0;
+  dt.setUTCDate(dt.getUTCDate() + delta);
   const yyyy = dt.getUTCFullYear();
   const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(dt.getUTCDate()).padStart(2, "0");

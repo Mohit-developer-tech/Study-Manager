@@ -57,8 +57,9 @@ describe("spaced repetition algorithm", () => {
     expect(r.easeFactor).toBeGreaterThan(2.5);
   });
 
-  it("adds days safely in UTC", () => {
+  it("adds and subtracts days safely in UTC", () => {
     expect(addDaysToDateString("2026-01-31", 1)).toBe("2026-02-01");
+    expect(addDaysToDateString("2026-02-01", -1)).toBe("2026-01-31");
   });
 });
 
